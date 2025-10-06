@@ -1,0 +1,575 @@
+{% extends 'layout.html' %}
+{% block content %}
+
+<div align="center">
+    <div class="card" style="width: 85rem; margin-top: 30px;">
+        <div class="card-body" style="padding: 20px; background-color: #e5e5e5">
+            <h2>Drone Detection System</h2>
+            <hr>
+            
+            <!-- Model Selection Section -->
+            <div style="width: 95%; margin-bottom: 20px;">
+                <div class="card">
+                    <div class="card-header" style="background: #f0f0f0;">
+                        <h5 style="margin: 0;">🤖 Model Selection</h5>
+                    </div>
+                    <div class="card-body" style="background: white;">
+                        <div class="row">
+                            <div class="col-md-8">
+                                <select id="modelSelect" class="form-control" onchange="changeModel()">
+                                    {% for model in models %}
+                                    <option value="{{ model.name }}" 
+                                            {% if current_model == model.name %}selected{% endif %}>
+                                        {{ model.name }}
+                                    </option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="col-md-4">
+                                <button type="button" class="btn btn-info" onclick="reloadModel()">
+                                    🔄 Reload Model
+                                </button>
+                                <span id="modelStatus" class="ml-2 text-success" style="display: none;">
+                                    ✓ Model loaded
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Detection Parameters Section -->
+            <div style="width: 95%; margin-bottom: 20px;">
+                <div class="card">
+                    <div class="card-header">
+                        <h5 style="margin: 0;">⚙️ Detection Parameters</h5>
+                    </div>
+                    <div class="card-body" style="background: white;">
+                        <div class="row">
+                            <!-- Basic Parameters -->
+                            <div class="col-md-3">
+                                <div class="form-group">
+                                    <label for="confThreshold">Confidence Threshold</label>
+                                    <input type="number" class="form-control" id="confThreshold" 
+                                           value="{{ default_params.conf }}" min="0.1" max="1" step="0.1">
+                                    <small class="form-text text-muted">Min confidence for detection</small>
+                                </div>
+                            </div>
+                            <div class="col-md-3">
+                                <div class="form-group">
+                                    <label for="iouThreshold">IOU Threshold</label>
+                                    <input type="number" class="form-control" id="iouThreshold" 
+                                           value="{{ default_params.iou }}" min="0.1" max="1" step="0.1">
+                                    <small class="form-text text-muted">Intersection over Union</small>
+                                </div>
+                            </div>
+                            <div class="col-md-3">
+                                <div class="form-group">
+                                    <label for="batchSize">Batch Size</label>
+                                    <input type="number" class="form-control" id="batchSize" 
+                                           value="{{ default_params.batch_size }}" min="1" max="16" step="1">
+                                    <small class="form-text text-muted">Frames per batch</small>
+                                </div>
+                            </div>
+                            <div class="col-md-3">
+                                <div class="form-group">
+                                    <label for="augment">Options</label>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" id="augment" 
+                                               {% if default_params.augment %}checked{% endif %}>
+                                        <label class="form-check-label" for="augment">
+                                            Augmentation
+                                        </label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" id="useSahi" 
+                                               {% if default_params.use_sahi %}checked{% endif %}
+                                               onchange="toggleSahiParams()">
+                                        <label class="form-check-label" for="useSahi">
+                                            Use SAHI
+                                        </label>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <!-- SAHI Parameters (hidden by default) -->
+                        <div id="sahiParams" style="display: {% if default_params.use_sahi %}block{% else %}none{% endif %}; margin-top: 15px;">
+                            <hr>
+                            <h6>SAHI Parameters</h6>
+                            <div class="row">
+                                <div class="col-md-2">
+                                    <div class="form-group">
+                                        <label for="sahiConf">SAHI Conf</label>
+                                        <input type="number" class="form-control form-control-sm" id="sahiConf" 
+                                               value="{{ default_params.sahi_conf }}" min="0.1" max="1" step="0.1">
+                                    </div>
+                                </div>
+                                <div class="col-md-2">
+                                    <div class="form-group">
+                                        <label for="sahiSliceHeight">Slice Height</label>
+                                        <input type="number" class="form-control form-control-sm" id="sahiSliceHeight" 
+                                               value="{{ default_params.sahi_slice_height }}" min="128" max="1024" step="128">
+                                    </div>
+                                </div>
+                                <div class="col-md-2">
+                                    <div class="form-group">
+                                        <label for="sahiSliceWidth">Slice Width</label>
+                                        <input type="number" class="form-control form-control-sm" id="sahiSliceWidth" 
+                                               value="{{ default_params.sahi_slice_width }}" min="128" max="1024" step="128">
+                                    </div>
+                                </div>
+                                <div class="col-md-3">
+                                    <div class="form-group">
+                                        <label for="sahiOverlapHeight">Overlap Height Ratio</label>
+                                        <input type="number" class="form-control form-control-sm" id="sahiOverlapHeight" 
+                                               value="{{ default_params.sahi_overlap_height_ratio }}" min="0" max="0.5" step="0.1">
+                                    </div>
+                                </div>
+                                <div class="col-md-3">
+                                    <div class="form-group">
+                                        <label for="sahiOverlapWidth">Overlap Width Ratio</label>
+                                        <input type="number" class="form-control form-control-sm" id="sahiOverlapWidth" 
+                                               value="{{ default_params.sahi_overlap_width_ratio }}" min="0" max="0.5" step="0.1">
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <!-- Reset button -->
+                        <div class="row" style="margin-top: 10px;">
+                            <div class="col-md-12">
+                                <button type="button" class="btn btn-sm btn-secondary" onclick="resetParams()">
+                                    ↻ Reset to Defaults
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Video Selection Section -->
+            <div style="width: 95%; margin-bottom: 20px;">
+                <div class="row">
+                    <div class="col-md-5">
+                        <select id="videoSelect" class="form-control" onchange="changeVideo()">
+                            <option value="">-- Select a video --</option>
+                            {% for video in videos %}
+                            <option value="{{ video.name }}" 
+                                    {% if selected_video == video.name %}selected{% endif %}>
+                                {{ video.name }} ({{ video.size }}, {{ video.duration }})
+                            </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <select id="displayMode" class="form-control" onchange="updateDisplayMode()">
+                            <option value="contain" selected>Fit to Container</option>
+                            <option value="cover">Fill Container</option>
+                            <option value="none">Original Size</option>
+                            <option value="scale-down">Scale Down Only</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <button type="button" class="btn btn-primary" onclick="startStream()">
+                            ▶️ Start Detection
+                        </button>
+                        <button type="button" class="btn btn-danger" onclick="stopStream()">
+                            ⏹️ Stop
+                        </button>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Error/Status Messages -->
+            <div style="width: 95%">
+                <div id="StatusMessage" role="alert" style="display: none;">
+                </div>
+            </div>
+            
+            <!-- Video Stream Display -->
+            <div id="videoContainer" style="width: 95%; margin-top: 15px;">
+                <div id="noVideoMessage" style="padding: 100px; background: #f8f9fa; border-radius: 12px;">
+                    <h4>No video selected</h4>
+                    <p>Please select a video from the dropdown above to start detection</p>
+                </div>
+                <img src="" id="webcamStream" style="display: none; width: 100%; max-height: 720px; object-fit: contain; border-radius: 12px; background: #000;"/>
+            </div>
+            
+            <!-- Stats Display -->
+            <div id="statsContainer" style="width: 95%; margin-top: 20px; display: none;">
+                <div class="row">
+                    <div class="col-md-3">
+                        <div class="card">
+                            <div class="card-body text-center">
+                                <h5 id="currentConf">0.2</h5>
+                                <small>Conf Threshold</small>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="card">
+                            <div class="card-body text-center">
+                                <h5 id="currentIou">0.2</h5>
+                                <small>IOU Threshold</small>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="card">
+                            <div class="card-body text-center">
+                                <h5 id="detectionMode">YOLO</h5>
+                                <small>Detection Mode</small>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="card">
+                            <div class="card-body text-center">
+                                <h5 id="videoStatus">Idle</h5>
+                                <small>Status</small>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    let currentStream = null;
+    let isStreaming = false;
+    let isStopping = false;
+    let currentModelName = "{{ current_model }}";
+    
+    // Default parameter values (backup)
+    const defaultParams = {
+        conf: {{ default_params.conf }},
+        iou: {{ default_params.iou }},
+        batch_size: {{ default_params.batch_size }},
+        augment: {{ default_params.augment|tojson }},
+        use_sahi: {{ default_params.use_sahi|tojson }},
+        sahi_conf: {{ default_params.sahi_conf }},
+        sahi_slice_height: {{ default_params.sahi_slice_height }},
+        sahi_slice_width: {{ default_params.sahi_slice_width }},
+        sahi_overlap_height_ratio: {{ default_params.sahi_overlap_height_ratio }},
+        sahi_overlap_width_ratio: {{ default_params.sahi_overlap_width_ratio }}
+    };
+    
+    function changeModel() {
+        const modelSelect = document.getElementById('modelSelect');
+        const selectedModel = modelSelect.value;
+        
+        if (selectedModel === currentModelName) {
+            return; // Model already selected
+        }
+        
+        // If streaming, stop first
+        if (isStreaming) {
+            showMessage('Please stop the current stream before changing the model', 'warning');
+            modelSelect.value = currentModelName; // Reset selection
+            return;
+        }
+        
+        // Send request to change model
+        fetch('/api/change_model', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ model: selectedModel })
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.status === 'success') {
+                currentModelName = selectedModel;
+                showModelStatus();
+                showMessage(`Model changed to: ${selectedModel}`, 'success');
+            } else {
+                showMessage(`Error changing model: ${data.message}`, 'danger');
+                modelSelect.value = currentModelName; // Reset selection on error
+            }
+        })
+        .catch(error => {
+            console.error('Error:', error);
+            showMessage('Failed to change model', 'danger');
+            modelSelect.value = currentModelName; // Reset selection on error
+        });
+    }
+    
+    function reloadModel() {
+        const modelSelect = document.getElementById('modelSelect');
+        const selectedModel = modelSelect.value;
+        
+        // If streaming, stop first
+        if (isStreaming) {
+            showMessage('Please stop the current stream before reloading the model', 'warning');
+            return;
+        }
+        
+        // Force reload the same model
+        fetch('/api/change_model', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ model: selectedModel })
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.status === 'success') {
+                showModelStatus();
+                showMessage(`Model reloaded: ${selectedModel}`, 'success');
+            } else {
+                showMessage(`Error reloading model: ${data.message}`, 'danger');
+            }
+        })
+        .catch(error => {
+            console.error('Error:', error);
+            showMessage('Failed to reload model', 'danger');
+        });
+    }
+    
+    function showModelStatus() {
+        const statusSpan = document.getElementById('modelStatus');
+        statusSpan.style.display = 'inline';
+        setTimeout(() => {
+            statusSpan.style.display = 'none';
+        }, 3000);
+    }
+    
+    function toggleSahiParams() {
+        const sahiCheckbox = document.getElementById('useSahi');
+        const sahiParamsDiv = document.getElementById('sahiParams');
+        sahiParamsDiv.style.display = sahiCheckbox.checked ? 'block' : 'none';
+    }
+    
+    function updateDisplayMode() {
+        const displayModeSelect = document.getElementById('displayMode');
+        const streamImg = document.getElementById('webcamStream');
+        
+        if (displayModeSelect && streamImg) {
+            const displayMode = displayModeSelect.value;
+            
+            // Update the object-fit CSS property
+            streamImg.style.objectFit = displayMode;
+            
+            // Adjust container height based on mode
+            if (displayMode === 'none') {
+                streamImg.style.maxHeight = 'none';
+                streamImg.style.height = 'auto';
+            } else {
+                streamImg.style.maxHeight = '720px';
+                streamImg.style.height = 'auto';
+            }
+            
+            showMessage(`Display mode changed to: ${displayMode}`, 'info');
+        }
+    }
+    
+    function resetParams() {
+        document.getElementById('confThreshold').value = defaultParams.conf;
+        document.getElementById('iouThreshold').value = defaultParams.iou;
+        document.getElementById('batchSize').value = defaultParams.batch_size;
+        document.getElementById('augment').checked = defaultParams.augment;
+        document.getElementById('useSahi').checked = defaultParams.use_sahi;
+        document.getElementById('sahiConf').value = defaultParams.sahi_conf;
+        document.getElementById('sahiSliceHeight').value = defaultParams.sahi_slice_height;
+        document.getElementById('sahiSliceWidth').value = defaultParams.sahi_slice_width;
+        document.getElementById('sahiOverlapHeight').value = defaultParams.sahi_overlap_height_ratio;
+        document.getElementById('sahiOverlapWidth').value = defaultParams.sahi_overlap_width_ratio;
+        toggleSahiParams();
+        showMessage('Parameters reset to defaults', 'info');
+    }
+    
+    function getDetectionParams() {
+        const modelSelect = document.getElementById('modelSelect');
+        
+        return {
+            conf: document.getElementById('confThreshold').value,
+            iou: document.getElementById('iouThreshold').value,
+            batch_size: document.getElementById('batchSize').value,
+            augment: document.getElementById('augment').checked,
+            use_sahi: document.getElementById('useSahi').checked,
+            sahi_conf: document.getElementById('sahiConf').value,
+            sahi_slice_height: document.getElementById('sahiSliceHeight').value,
+            sahi_slice_width: document.getElementById('sahiSliceWidth').value,
+            sahi_overlap_height_ratio: document.getElementById('sahiOverlapHeight').value,
+            sahi_overlap_width_ratio: document.getElementById('sahiOverlapWidth').value,
+            model: modelSelect ? modelSelect.value : 'default.pt'
+        };
+    }
+    
+    function changeVideo() {
+        if (isStreaming) {
+            stopStream();
+        }
+    }
+    
+    function startStream() {
+        const videoSelect = document.getElementById('videoSelect');
+        const selectedVideo = videoSelect.value;
+        
+        if (!selectedVideo) {
+            showMessage('Please select a video first', 'warning');
+            return;
+        }
+        
+        isStopping = false;
+        
+        // Get current parameters including model
+        const params = getDetectionParams();
+        
+        // Build URL with parameters
+        const queryParams = new URLSearchParams();
+        for (const [key, value] of Object.entries(params)) {
+            queryParams.append(key, value);
+        }
+        
+        // Update stats display
+        document.getElementById('currentConf').innerText = params.conf;
+        document.getElementById('currentIou').innerText = params.iou;
+        document.getElementById('detectionMode').innerText = params.use_sahi ? 'SAHI' : 'YOLO';
+        
+        // Hide no video message
+        document.getElementById('noVideoMessage').style.display = 'none';
+        
+        // Show and set video stream with parameters
+        const streamImg = document.getElementById('webcamStream');
+        streamImg.onerror = null;
+        streamImg.style.display = 'block';
+        streamImg.src = `/webcam/stream/${selectedVideo}?${queryParams.toString()}&t=${new Date().getTime()}`;
+        
+        // Show stats
+        document.getElementById('statsContainer').style.display = 'block';
+        document.getElementById('videoStatus').innerText = 'Streaming';
+        
+        isStreaming = true;
+        showMessage(`Streaming: ${selectedVideo} | Model: ${params.model} | Conf: ${params.conf}`, 'success');
+        
+        streamImg.onerror = function(e) {
+            if (!isStopping && isStreaming) {
+                console.log('Stream error occurred');
+                showMessage('Stream interrupted', 'warning');
+                cleanupStream();
+            }
+        };
+    }
+    
+    function stopStream() {
+        if (isStopping) {
+            return;
+        }
+        
+        isStopping = true;
+        
+        const streamImg = document.getElementById('webcamStream');
+        streamImg.onerror = null;
+        streamImg.src = 'about:blank';
+        
+        fetch('/webcam/stop')
+            .then(response => response.json())
+            .then(data => {
+                console.log('Stream stopped:', data);
+            })
+            .catch(error => {
+                console.log('Stop endpoint response:', error);
+            })
+            .finally(() => {
+                cleanupStream();
+                isStopping = false;
+            });
+    }
+    
+    function cleanupStream() {
+        const streamImg = document.getElementById('webcamStream');
+        streamImg.style.display = 'none';
+        document.getElementById('noVideoMessage').style.display = 'block';
+        
+        document.getElementById('statsContainer').style.display = 'none';
+        document.getElementById('videoStatus').innerText = 'Idle';
+        
+        isStreaming = false;
+        
+        if (!isStopping) {
+            showMessage('Stream stopped', 'info');
+        }
+    }
+    
+    function showMessage(message, type) {
+        const statusDiv = document.getElementById('StatusMessage');
+        statusDiv.className = `alert alert-${type}`;
+        statusDiv.innerText = message;
+        statusDiv.style.display = 'block';
+        
+        setTimeout(() => {
+            statusDiv.style.display = 'none';
+        }, 3000);
+    }
+    
+    window.onload = function() {
+        const videoSelect = document.getElementById('videoSelect');
+        if (videoSelect.value) {
+            // Don't auto-start, let user configure parameters first
+            // startStream();
+        }
+    };
+    
+    window.addEventListener('beforeunload', function(e) {
+        if (isStreaming) {
+            // Immediately stop the stream
+            const streamImg = document.getElementById('webcamStream');
+            if (streamImg) {
+                streamImg.onerror = null;
+                streamImg.src = '';
+            }
+            
+            // Send sync request to stop backend stream
+            // Using sendBeacon for reliability during page unload
+            if (navigator.sendBeacon) {
+                navigator.sendBeacon('/webcam/stop', JSON.stringify({}));
+            } else {
+                // Fallback to sync XMLHttpRequest (deprecated but works)
+                const xhr = new XMLHttpRequest();
+                xhr.open('POST', '/webcam/stop', false); // false = synchronous
+                xhr.setRequestHeader('Content-Type', 'application/json');
+                try {
+                    xhr.send(JSON.stringify({}));
+                } catch(e) {
+                    console.log('Failed to stop stream on unload');
+                }
+            }
+        }
+    });
+    
+    // Also handle page visibility changes (tab switching, minimize)
+    document.addEventListener('visibilitychange', function() {
+        if (document.hidden && isStreaming) {
+            console.log('Page hidden, pausing stream');
+            // Optionally pause stream when tab is hidden
+            // You can call stopStream() here if you want to stop completely
+        } else if (!document.hidden && isStreaming) {
+            console.log('Page visible again');
+            // Could restart stream if needed
+        }
+    });
+    
+    // Handle browser/tab close more aggressively
+    window.addEventListener('unload', function(e) {
+        if (isStreaming) {
+            // Force cleanup
+            const streamImg = document.getElementById('webcamStream');
+            if (streamImg) {
+                streamImg.src = '';
+            }
+            
+            // Try to notify server one more time
+            if (navigator.sendBeacon) {
+                navigator.sendBeacon('/webcam/stop', JSON.stringify({force: true}));
+            }
+        }
+    });
+</script>
+
+{% endblock content %}
