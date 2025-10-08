@@ -174,7 +174,9 @@ def get_webcam_output(video_name=None):
             sahi_slice_width=sahi_slice_width,
             sahi_overlap_height_ratio=sahi_overlap_height_ratio,
             sahi_overlap_width_ratio=sahi_overlap_width_ratio,
-            objects_data=defaultdict(dict)
+            objects_data=defaultdict(dict),
+            active_det_thr=Config.ACTIVE_DET_THR,
+            inactive_det_thr=Config.INACTIVE_DET_THR
         )
         
         # Check if stream is valid
@@ -196,17 +198,17 @@ def get_webcam_output(video_name=None):
         app.logger.error(f"Error streaming video: {e}", exc_info=True)
         return f"Error streaming video: {str(e)}", 500
 
-@app.route('/webcam/stop', methods=['GET', 'POST'])
+@app.route("/webcam/stop", methods=["GET", "POST"])
 def stop_stream():
     """Stop current video stream - supports both GET and POST"""
     global current_video_stream
     
     # Handle both GET and POST requests
-    if request.method == 'POST':
+    if request.method == "POST":
         # Can be from sendBeacon or AJAX
         try:
             data = request.get_json(silent=True) or {}
-            force_stop = data.get('force', False)
+            force_stop = data.get("force", False)
             app.logger.debug(f"POST stop request received, force={force_stop}")
         except Exception as e:
             app.logger.debug(f"POST stop request received, but failed to step {e}", exc_info=True)
