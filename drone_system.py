@@ -166,7 +166,12 @@ class DroneDetection:
         
         return total_track_data
 
-    def set_objects_data(self, total_track_data: np.ndarray, objects_data: defaultdict[dict]) -> defaultdict[dict]:
+    def set_objects_data(self, total_track_data: np.ndarray, 
+                         objects_data: defaultdict[dict], 
+                         active_det_thr: int, 
+                         inactive_det_thr: int
+                         ) -> defaultdict[dict]:
+        
         for object_track_data in total_track_data:
             for track_data in object_track_data:
                 x1, y1, x2, y2, conf, obj_id, class_id = track_data
@@ -192,10 +197,11 @@ class DroneDetection:
                 objects_data[object_name]["LastSeen"] = time()
                 objects_data[object_name]["LastCenterPoints"].append(center_point)
 
-                if time() - objects_data[object_name]["FirstSeen"] > 2:
+                # to make sure it's not some random ass kurwa prediction but sth that has been detected for more than 2 sec
+                if time() - objects_data[object_name]["FirstSeen"] >= active_det_thr:
                     objects_data[object_name]["Active"] = True
         
-        keys_to_remove = [obj_id for obj_id, data in objects_data.items() if time() - data["LastSeen"] >= 5]
+        keys_to_remove = [obj_id for obj_id, data in objects_data.items() if time() - data["LastSeen"] >= inactive_det_thr]
         for key in keys_to_remove:
             del objects_data[key]
         return objects_data
@@ -211,6 +217,8 @@ class DroneDetection:
             sahi_slice_width: int = 256, 
             sahi_overlap_height_ratio: float = 0.2, 
             sahi_overlap_width_ratio: float = 0.2,
+            active_det_thr: int = 2, 
+            inactive_det_thr: int = 2
         ):
         
         objects_data = defaultdict(dict)
@@ -244,7 +252,10 @@ class DroneDetection:
                 sahi_overlap_width_ratio=sahi_overlap_width_ratio
             )
             total_track_data = self.set_object_ids(detections=detections)
-            objects_data = self.set_objects_data(total_track_data=total_track_data, objects_data=objects_data)
+            objects_data = self.set_objects_data(total_track_data=total_track_data, 
+                                                 objects_data=objects_data,
+                                                 active_det_thr=active_det_thr, 
+                                                 inactive_det_thr=inactive_det_thr)
  
             for object_data in objects_data.values():
                 x1, y1, x2, y2 = object_data["Bbox"]
@@ -314,7 +325,9 @@ class DroneDetection:
             sahi_slice_width: int = 256, 
             sahi_overlap_height_ratio: float = 0.2, 
             sahi_overlap_width_ratio: float = 0.2,
-            objects_data: defaultdict[dict] = defaultdict(dict)
+            objects_data: defaultdict[dict] = defaultdict(dict),
+            active_det_thr: int = 2, 
+            inactive_det_thr: int = 2
         ):
 
         logger.info("SORT algorithm reloaded")
@@ -347,7 +360,10 @@ class DroneDetection:
                 sahi_overlap_width_ratio=sahi_overlap_width_ratio
             )
             total_track_data = self.set_object_ids(detections=detections)
-            objects_data = self.set_objects_data(total_track_data=total_track_data, objects_data=objects_data)
+            objects_data = self.set_objects_data(total_track_data=total_track_data,
+                                                 objects_data=objects_data,
+                                                 active_det_thr=active_det_thr, 
+                                                 inactive_det_thr=inactive_det_thr)
 
             batch_end = time()
             batch_time = batch_end - batch_start
@@ -411,8 +427,23 @@ class DroneDetection:
 
 if __name__ == "__main__":
     drone_detection = DroneDetection()
-    drone_detection.run(
-        video_input=r"C:\Users\table\PycharmProjects\MojeCos\droniarstwo\Videos\14601031-hd_1280_720_30fps.mp4",
+    # drone_detection.run(
+    #     video_input=rf"{Config.VIDEOS_FOLDER}\4462861-hd_1280_720_25fps.mp4",
+    #     use_sahi=Config.USE_SAHI, 
+    #     conf=Config.CONF_THRESH,
+    #     iou=Config.IOU, 
+    #     augment=Config.AUGMENT,
+    #     sahi_conf=Config.SAHI_CONF_THRESH,
+    #     sahi_slice_height=Config.SAHI_SLICE_HEIGHT, 
+    #     sahi_slice_width=Config.SAHI_SLICE_HEIGHT,
+    #     sahi_overlap_height_ratio=Config.SAHI_OVERLAP_HEIGHT_RATIO, 
+    #     sahi_overlap_width_ratio=Config.SAHI_OVERLAP_WIDTH_RATIO,
+    #     active_det_thr=Config.ACTIVE_DET_THR,
+    #     inactive_det_thr=Config.INACTIVE_DET_THR
+    # )
+    img = cv2.imread(f"{Config.TEST_DATA_FOLDER}/video18_1266.JPEG")
+    frame_det_data = drone_detection.detect_on_frame(
+        frames=[img],
         use_sahi=Config.USE_SAHI, 
         conf=Config.CONF_THRESH,
         iou=Config.IOU, 
@@ -422,4 +453,7 @@ if __name__ == "__main__":
         sahi_slice_width=Config.SAHI_SLICE_HEIGHT,
         sahi_overlap_height_ratio=Config.SAHI_OVERLAP_HEIGHT_RATIO, 
         sahi_overlap_width_ratio=Config.SAHI_OVERLAP_WIDTH_RATIO,
-    )
+    )[0]
+
+    cv2.imshow("res", frame_det_data.detection_frame)
+    cv2.waitKey(0)
