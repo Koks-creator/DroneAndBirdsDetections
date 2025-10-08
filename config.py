@@ -59,6 +59,8 @@ class Config:
     DEBUG: bool = True
     FRAME_BATCH_SIZE: int = 4
     USE_KALMAN: bool = False
+    ACTIVE_DET_THR: int = 2
+    INACTIVE_DET_THR: int = 2
 
     # Dataset filtering
     MIN_HEIGHT: int = 150
